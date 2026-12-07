@@ -128,7 +128,7 @@ applied configuration hash are reported on `FlameWorker.status`.
 
 ## CSI volumes
 
-Setting `FlameCluster.spec.csi` enables `flame-csi-node.service` on each worker.
+Setting `FlameCluster.spec.volumes` enables `flame-csi-node.service` on each worker.
 Prepare workers with rootful Docker Engine at `/usr/bin/docker`, its system
 service and default local socket, Linux NFS client support, and network access to
 the configured NFS export and image registry. Use a Flame runtime with CSI
@@ -141,7 +141,7 @@ networking. FEM and the managed object cache use its private Unix socket at
 `/var/lib/flame-csi-node` so NFS mounts appear at the same path for the plugin
 and Flame. Flame stores its publication journals under that directory.
 
-Drain workloads using volumes before removing `spec.csi`. Flmlet then restarts
+Drain workloads using volumes before removing `spec.volumes`. Flmlet then restarts
 Flame services without their CSI configuration and stops and disables the Node
 service. Publication state and the shared mount root are retained.
 

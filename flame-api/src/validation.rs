@@ -43,7 +43,7 @@ pub fn csi_image(value: &str) -> Result<(), ValidationError> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._:/@-[]".contains(&byte))
     {
-        return Err(invalid("csi.image must be an OCI image reference"));
+        return Err(invalid("volumes.image must be an OCI image reference"));
     }
     Ok(())
 }

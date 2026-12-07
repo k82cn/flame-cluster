@@ -90,7 +90,7 @@ section shows current cluster CPU, memory, and GPU usage. Navigation is
 Dashboard → Nodes → Executors → Applications → Sessions → Volumes → Settings, with Compact
 density throughout.
 
-Enable NFS CSI for a Flame with `flames[].csi: {}`. Helm configures the
+Enable NFS CSI for a Flame with `flames[].volumes: {}`. Helm configures the
 Controller alongside Session Manager, and flmlet runs the matching Node driver
 on enrolled Linux workers with Docker. See [CSI volume setup](docs/deployment.md#csi-volumes)
 for runtime and NFS export requirements.
@@ -122,6 +122,8 @@ binaries once, then downloads those artifacts into a disposable Kind cluster
 for E2E. E2E installs through `setup.sh`, including a host with systemd. Functional
 checks register a worker with its operator-issued token, execute real tasks through mTLS, verify
 pagination and session actions, and run live browser and `flamepy.app` tests.
+The volume test provisions an NFS export, mounts a Flame volume in a worker
+session, and verifies the volume in the live console before deleting it.
 Successful empty read responses are not execution coverage. CI acts as
 the SRE for its own test dependencies; production charts never install them.
 Only successful main runs publish the tested images, worker binaries, Helm charts

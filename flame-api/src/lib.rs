@@ -66,7 +66,7 @@ pub struct FlameClusterSpec {
     pub cache_endpoints: Vec<CacheEndpoint>,
     /// Enable the NFS CSI controller and the corresponding worker node plugin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub csi: Option<CsiConfig>,
+    pub volumes: Option<VolumesConfig>,
     #[serde(default)]
     pub rollout_revision: String,
     #[serde(default = "resource_request")]
@@ -94,7 +94,7 @@ pub const CSI_NFS_ALIAS: &str = "nfs";
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CsiConfig {
+pub struct VolumesConfig {
     /// NFS CSI driver image shared by the controller and worker node plugins.
     #[serde(default = "csi_nfs_image")]
     pub image: String,

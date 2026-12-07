@@ -250,7 +250,7 @@ pub fn desired(
         "cache":{"endpoint":cache,"advertise":cache,"storage":format!("{prefix}/data/objects"),"pool":{"size":"64M","policy":"lru"}}
     });
     let mut units = BTreeMap::new();
-    if let Some(csi) = &cluster.spec.csi {
+    if let Some(volumes) = &cluster.spec.volumes {
         let endpoints = json!({(flame_api::CSI_NFS_ALIAS): format!("unix://{}", csi_node::SOCKET)});
         configuration["cluster"]["executors"]["volumes"] = endpoints.clone();
         if spec.manage_object_cache {
@@ -258,7 +258,7 @@ pub fn desired(
         }
         units.insert(
             csi_node::SERVICE.into(),
-            csi_node::unit(settings, &csi.image)?,
+            csi_node::unit(settings, &volumes.image)?,
         );
     }
     let configuration = serde_yaml::to_string(&configuration)?;
@@ -302,7 +302,7 @@ pub fn desired(
     for (unit, binary) in [(FEM, "flame-executor-manager"), (FOC, "flame-object-cache")] {
         let mut volume_dependency = String::new();
         let mut volume_environment = String::new();
-        if cluster.spec.csi.is_some() && (unit == FEM || spec.manage_object_cache) {
+        if cluster.spec.volumes.is_some() && (unit == FEM || spec.manage_object_cache) {
             volume_dependency = format!(
                 "[Unit]\nWants={}\nAfter={}\n",
                 csi_node::SERVICE,

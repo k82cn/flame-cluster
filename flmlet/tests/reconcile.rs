@@ -271,7 +271,7 @@ fn cluster() -> FlameCluster {
 }
 fn csi_cluster() -> FlameCluster {
     let mut cluster = cluster();
-    cluster.spec.csi = Some(serde_json::from_value(json!({})).unwrap());
+    cluster.spec.volumes = Some(serde_json::from_value(json!({})).unwrap());
     cluster
 }
 

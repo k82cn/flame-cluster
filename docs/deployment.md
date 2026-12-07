@@ -91,7 +91,7 @@ list with explicit retained namespaces using `--values flame-values.yaml`.
 
 Each entry supports `version`, `image`, `endpoint`, `endpointHost`,
 `kubernetesEndpoint`, `rolloutRevision`, `nodePort`, `storageSize`, `storageClass`,
-`existingClaim`, `resources`, `nodeSelector`, `cacheEndpoints`, `csi`, and `gateway`.
+`existingClaim`, `resources`, `nodeSelector`, `cacheEndpoints`, `volumes`, and `gateway`.
 `endpointHost` combines a frontend IPv4 with `nodePort`; explicit `endpoint`
 takes precedence. `cacheEndpoints` lists SRE-managed `{name,address,cachePort,ready}`
 locations in addition to healthy, current same-Flame worker caches.
@@ -103,10 +103,10 @@ Secret access.
 
 ## CSI volumes
 
-Enable the NFS CSI driver for a managed Flame by adding `csi: {}` to its entry
+Enable the NFS CSI driver for a managed Flame by adding `volumes: {}` to its entry
 in the complete `flames` list. The operator runs the CSI Controller alongside
 Session Manager and configures the `nfs` driver over a private Unix socket. Each
-flmlet runs the matching CSI Node driver on its host. Set `csi.image` to use a
+flmlet runs the matching CSI Node driver on its host. Set `volumes.image` to use a
 different compatible build of the NFS driver for both components.
 
 Use a volume-capable Flame session-manager image and worker release, such as

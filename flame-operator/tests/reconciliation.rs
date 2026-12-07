@@ -92,7 +92,7 @@ fn only_control_plane_pods_are_rendered() {
 #[test]
 fn csi_controller_shares_only_the_pod_socket_with_session_manager() {
     let mut spec = spec();
-    spec.csi = Some(serde_json::from_value(json!({})).unwrap());
+    spec.volumes = Some(serde_json::from_value(json!({})).unwrap());
     let objects = resources::flame_resources(
         "flame",
         "flame-system",
@@ -140,7 +140,7 @@ fn csi_controller_shares_only_the_pod_socket_with_session_manager() {
             .any(|o| o["kind"] == "Service"
                 && o["metadata"]["name"].as_str().unwrap().contains("csi"))
     );
-    spec.csi.as_mut().unwrap().image = "--privileged".into();
+    spec.volumes.as_mut().unwrap().image = "--privileged".into();
     assert!(resources::validate_flame("flame", &spec).is_err());
 }
 

@@ -48,8 +48,8 @@ pub fn validate_flame(name: &str, spec: &FlameClusterSpec) -> Result<(), Error> 
     frontend_port(spec)?;
     validate_version(&spec.version)?;
     validate_cache_endpoints(&spec.cache_endpoints)?;
-    if let Some(csi) = &spec.csi {
-        flame_api::validation::csi_image(&csi.image)
+    if let Some(volumes) = &spec.volumes {
+        flame_api::validation::csi_image(&volumes.image)
             .map_err(|error| Error::Invalid(error.to_string()))?;
     }
     let gateway = &spec.gateway;
@@ -142,7 +142,7 @@ pub fn flame_resources(
             "executors":{"shims":["host","cri"]},"limits":{"node":{"max_executors":10}}},
         "cache":{"endpoint":format!("grpc://{name}-cache-bootstrap:9090")}
     });
-    if spec.csi.is_some() {
+    if spec.volumes.is_some() {
         config["cluster"]["volumes"] = json!({CSI_NFS_ALIAS: CSI_CONTROLLER_ENDPOINT});
     }
     let config = serde_yaml::to_string(&config)?;
@@ -188,8 +188,8 @@ pub fn flame_resources(
                     "volumes":[{"name":"config","configMap":{"name":config_name}},{"name":"data","persistentVolumeClaim":{"claimName":claim}},{"name":"logs","emptyDir":{}},{"name":"control-plane-tls","projected":{"sources":[{"secret":{"name":format!("{name}-control-plane-tls"),"items":[{"key":"tls.crt","path":"tls.crt"},{"key":"tls.key","path":"tls.key"}]}},{"configMap":{"name":spec.gateway.issuer_name,"items":[{"key":"ca.crt","path":"ca.crt"}]}}]}}]}}
         }),
     );
-    if let Some(csi) = &spec.csi {
-        add_csi_controller(&mut deployment["spec"]["template"]["spec"], csi);
+    if let Some(volumes) = &spec.volumes {
+        add_csi_controller(&mut deployment["spec"]["template"]["spec"], volumes);
     }
     output.push(deployment);
     let mut server_certificate = object(
@@ -310,7 +310,7 @@ pub fn flame_resources(
     Ok(output)
 }
 
-fn add_csi_controller(pod: &mut Value, csi: &CsiConfig) {
+fn add_csi_controller(pod: &mut Value, volumes: &VolumesConfig) {
     let socket_mount = json!({"name":"csi-socket","mountPath":CSI_SOCKET_DIR});
     pod["containers"][0]["volumeMounts"]
         .as_array_mut()
@@ -330,7 +330,7 @@ fn add_csi_controller(pod: &mut Value, csi: &CsiConfig) {
         .expect("session-manager pod containers")
         .push(json!({
             "name":"csi-controller",
-            "image":csi.image,
+            "image":volumes.image,
             "imagePullPolicy":"Always",
             "args":[format!("--endpoint={CSI_CONTROLLER_ENDPOINT}"),"--nodeid=$(NODE_NAME)","--working-mount-dir=/mounts","--default-ondelete-policy=delete"],
             "env":[{"name":"NODE_NAME","valueFrom":{"fieldRef":{"fieldPath":"spec.nodeName"}}}],
