@@ -64,6 +64,9 @@ flames:
       limits: {cpu: "4", memory: 8Gi}
     nodeSelector: {}
     cacheEndpoints: []
+    # Set to {} to deploy the NFS CSI controller and enable CSI on enrolled workers.
+    # Optionally set csi.image to a compatible NFS CSI driver image.
+    csi: null
     gateway:
       hostname: ""
       sessionPort: null # Defaults to 30443 + index * 10.

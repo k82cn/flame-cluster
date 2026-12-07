@@ -48,6 +48,15 @@ spec:
                   - name
                   type: object
                 type: array
+              csi:
+                description: Enable the NFS CSI controller and the corresponding worker node plugin.
+                nullable: true
+                properties:
+                  image:
+                    default: registry.k8s.io/sig-storage/nfsplugin:v4.11.0@sha256:ce5b5ccd5eb099dfa2271f771c2dbcb7b51e0670e03a535834855521a2adc791
+                    description: NFS CSI driver image shared by the controller and worker node plugins.
+                    type: string
+                type: object
               endpoint:
                 description: Optional LAN frontend ip:port advertised to SRE-managed workers.
                 type: string

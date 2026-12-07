@@ -64,6 +64,9 @@ pub struct FlameClusterSpec {
     /// Cache endpoints managed outside Kubernetes by SREs.
     #[serde(default)]
     pub cache_endpoints: Vec<CacheEndpoint>,
+    /// Enable the NFS CSI controller and the corresponding worker node plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csi: Option<CsiConfig>,
     #[serde(default)]
     pub rollout_revision: String,
     #[serde(default = "resource_request")]
@@ -85,6 +88,20 @@ pub struct FlameClusterSpec {
     pub resources: serde_json::Value,
     #[serde(default)]
     pub node_selector: BTreeMap<String, String>,
+}
+
+pub const CSI_NFS_ALIAS: &str = "nfs";
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CsiConfig {
+    /// NFS CSI driver image shared by the controller and worker node plugins.
+    #[serde(default = "csi_nfs_image")]
+    pub image: String,
+}
+
+fn csi_nfs_image() -> String {
+    "registry.k8s.io/sig-storage/nfsplugin:v4.11.0@sha256:ce5b5ccd5eb099dfa2271f771c2dbcb7b51e0670e03a535834855521a2adc791".into()
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]

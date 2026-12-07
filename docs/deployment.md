@@ -91,7 +91,7 @@ list with explicit retained namespaces using `--values flame-values.yaml`.
 
 Each entry supports `version`, `image`, `endpoint`, `endpointHost`,
 `kubernetesEndpoint`, `rolloutRevision`, `nodePort`, `storageSize`, `storageClass`,
-`existingClaim`, `resources`, `nodeSelector`, `cacheEndpoints`, and `gateway`.
+`existingClaim`, `resources`, `nodeSelector`, `cacheEndpoints`, `csi`, and `gateway`.
 `endpointHost` combines a frontend IPv4 with `nodePort`; explicit `endpoint`
 takes precedence. `cacheEndpoints` lists SRE-managed `{name,address,cachePort,ready}`
 locations in addition to healthy, current same-Flame worker caches.
@@ -100,6 +100,29 @@ For an external FLM, set `flames: []` and provide `cluster.flame.endpoint` and
 its TLS settings. The management service still runs. Optional standalone join
 files come from `cluster.join.secretName`; this mode does not need Kubernetes
 Secret access.
+
+## CSI volumes
+
+Enable the NFS CSI driver for a managed Flame by adding `csi: {}` to its entry
+in the complete `flames` list. The operator runs the CSI Controller alongside
+Session Manager and configures the `nfs` driver over a private Unix socket. Each
+flmlet runs the matching CSI Node driver on its host. Set `csi.image` to use a
+different compatible build of the NFS driver for both components.
+
+Use a volume-capable Flame session-manager image and worker release, such as
+the upstream `latest` build containing commit `6f72808e`. On an existing
+installation, change `rolloutRevision` to pick up the new session-manager image.
+Update native worker packages installed before volume support before enabling
+CSI. Flmlet keeps an already installed package when the selected version is
+`latest`.
+
+The Kubernetes namespace must admit the privileged CSI Controller container.
+Workers need rootful Docker and Linux NFS client support. The Controller pod
+and all participating workers must reach an existing writable NFS export.
+When creating a Flame volume, select driver `nfs` and supply the export's
+`server` and `share` parameters. The Volumes page shows the selected Flame's
+inventory and lifecycle state. Drain sessions and finish volume cleanup before
+turning CSI off or changing the driver image.
 
 ## Per-namespace resources and credentials
 
@@ -148,7 +171,7 @@ use FlameWorker status and show how many workers report each measurement.
 Unavailable values display `-`. The Nodes page shows capacity per worker.
 
 Compact density is the default. Navigation is Dashboard → Nodes → Executors →
-Applications → Sessions → Settings. Settings provides dedicated blocks for the
+Applications → Sessions → Volumes → Settings. Settings provides dedicated blocks for the
 full session-manager configuration as pretty JSON, **Download flame.yaml**, and
 the node join command with its expiration. The join command fetches the hosted
 installer and runs it directly:

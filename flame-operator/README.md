@@ -36,6 +36,16 @@ directly: reconciliation never polls registries or advances mutable image tags.
 Change the version, image, or `rolloutRevision` to select an upgrade/restart.
 The current selection is reported in `status.resolvedVersions`.
 
+Enable NFS-backed Flame volumes on a cluster by adding `csi: {}` to its
+`flames` entry in the `flame-cluster` Helm values. The resulting
+`FlameCluster.spec.csi` makes the operator add the NFS CSI controller to the
+session-manager pod. Flame uses the driver alias `nfs` and a private Unix socket.
+The namespace must allow the privileged CSI controller to mount NFS.
+Both the session-manager pod and the enrolled worker hosts need access to the
+NFS export. Set `csi.image` to override the pinned NFS CSI image used by the
+controller and the worker node plugins. Use a Flame release with CSI volume
+support. The worker and the session manager should use the same Flame release.
+
 `spec.cacheEndpoints` explicitly lists externally managed cache locations:
 
 ```yaml

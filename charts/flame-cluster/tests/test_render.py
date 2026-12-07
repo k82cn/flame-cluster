@@ -22,6 +22,18 @@ def render(values, template=None, check=True, overrides=()):
 
 
 class Render(unittest.TestCase):
+    def test_csi_controller_is_opt_in_per_flame(self):
+        values = {'flames': [
+            {'gateway': {'hostname': 'flame.example.test'}, 'csi': {}},
+            {'csi': {'image': 'registry.example.test/nfsplugin:custom'}},
+            {'csi': None},
+            {},
+        ]}
+        resources = render(values, 'flames.yaml').stdout
+        self.assertEqual(resources.count('  csi:'), 2)
+        self.assertIn('  csi: {}\n', resources)
+        self.assertIn('  csi:\n    image: registry.example.test/nfsplugin:custom\n', resources)
+
     def test_rollout_override_preserves_the_full_stored_flames_list(self):
         values = {'flames': [
             {'name': 'training', 'namespace': 'training-ns', 'endpoint': '192.168.3.10:32080', 'nodePort': 32080,

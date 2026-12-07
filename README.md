@@ -12,7 +12,7 @@ configurable, and worker-network isolation remains an SRE responsibility.
 | `flame-api` | Own FlameCluster/FlameWorker definitions, validation, and CRD generation. |
 | [flame-operator](flame-operator/README.md) | Reconcile Flame session-manager storage, services, certificates and gateway routes. |
 | [flmlet](flmlet/README.md) | Install FEM through upstream Flame setup, configure it, and reconcile host services. |
-| [flame-cluster](flame-cluster/README.md) | List namespaced FlameWorkers as Nodes; read applications, sessions, executors and tasks from the selected FLM; forward session actions. |
+| [flame-cluster](flame-cluster/README.md) | List namespaced FlameWorkers as Nodes, read applications, sessions, executors, tasks and volumes from the selected FLM, and forward session actions. |
 | [flame-ui](flame-ui/README.md) | Serve the Flame console at `/`. |
 
 There is no platform operator, logical manager, Terraform, Ansible,
@@ -87,8 +87,13 @@ The selector shows namespaces only and opens the first configured Flame by
 default; it has no All clusters option or cross-cluster summary. `/` opens that
 cluster's Dashboard with node readiness and reported capacity totals. A separate
 section shows current cluster CPU, memory, and GPU usage. Navigation is
-Dashboard → Nodes → Executors → Applications → Sessions → Settings, with Compact
+Dashboard → Nodes → Executors → Applications → Sessions → Volumes → Settings, with Compact
 density throughout.
+
+Enable NFS CSI for a Flame with `flames[].csi: {}`. Helm configures the
+Controller alongside Session Manager, and flmlet runs the matching Node driver
+on enrolled Linux workers with Docker. See [CSI volume setup](docs/deployment.md#csi-volumes)
+for runtime and NFS export requirements.
 
 The generated `flame.yaml` client credential lasts one year, with renewal 30 days
 before expiry. Exported copies need a separate refresh. Node join tokens keep
