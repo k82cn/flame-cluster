@@ -91,7 +91,7 @@ in installation paths when needed, and writes worker-specific settings in
 `<unit>.d/flmlet.conf` drop-ins.
 
 Flmlet manages `flame-executor-manager.service`, the optional
-`flame-object-cache.service`, and the CSI Node service when enabled. Managed unit
+`flame-object-cache.service`, and the volume node service when enabled. Managed unit
 and drop-in ownership headers
 identify the local namespace and worker. Foreign units or generated configuration are refused
 unless `--adopt-existing` explicitly authorizes adoption. This flag is intended
@@ -126,23 +126,23 @@ Readiness requires active services, the actual hostname Ready in FLM node
 inventory, and TCP cache readiness when FOC is managed. Heartbeats and the
 applied configuration hash are reported on `FlameWorker.status`.
 
-## CSI volumes
+## Volumes
 
-Setting `FlameCluster.spec.volumes` enables `flame-csi-node.service` on each worker.
+Setting `FlameCluster.spec.volumes` enables `flame-volume-node.service` on each worker.
 Prepare workers with rootful Docker Engine at `/usr/bin/docker`, its system
 service and default local socket, Linux NFS client support, and network access to
-the configured NFS export and image registry. Use a Flame runtime with CSI
+the configured NFS export and image registry. Use a Flame runtime with volume
 support. If a worker already has an older `latest` package installed, update
-that package before enabling CSI.
+that package before enabling volumes.
 
 The service runs the selected NFS image in a privileged container with host
 networking. FEM and the managed object cache use its private Unix socket at
-`/run/flame-csi-node/csi.sock`. The service creates a shared bind mount at
-`/var/lib/flame-csi-node` so NFS mounts appear at the same path for the plugin
+`/run/flame-volume-node/node.sock`. The service creates a shared bind mount at
+`/var/lib/flame-volume-node` so NFS mounts appear at the same path for the plugin
 and Flame. Flame stores its publication journals under that directory.
 
 Drain workloads using volumes before removing `spec.volumes`. Flmlet then restarts
-Flame services without their CSI configuration and stops and disables the Node
+Flame services without their volume configuration and stops and disables the Node
 service. Publication state and the shared mount root are retained.
 
 Flmlet detects PCI devices from the worker's Linux sysfs and publishes them as

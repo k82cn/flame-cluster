@@ -90,7 +90,7 @@ fn only_control_plane_pods_are_rendered() {
 }
 
 #[test]
-fn csi_controller_shares_only_the_pod_socket_with_session_manager() {
+fn volume_controller_shares_only_the_pod_socket_with_session_manager() {
     let mut spec = spec();
     spec.volumes = Some(serde_json::from_value(json!({})).unwrap());
     let objects = resources::flame_resources(
@@ -106,11 +106,11 @@ fn csi_controller_shares_only_the_pod_socket_with_session_manager() {
     let yaml: Value =
         serde_yaml::from_str(config["data"]["flame-cluster.yaml"].as_str().unwrap()).unwrap();
     let endpoint = yaml["cluster"]["volumes"]["nfs"].as_str().unwrap();
-    assert_eq!(endpoint, "unix:///csi/csi.sock");
+    assert_eq!(endpoint, "unix:///volume-driver/controller.sock");
     let deployment = objects.iter().find(|o| o["kind"] == "Deployment").unwrap();
     let pod = &deployment["spec"]["template"]["spec"];
     let container = &pod["containers"][1];
-    assert_eq!(container["name"], "csi-controller");
+    assert_eq!(container["name"], "volume-controller");
     assert!(
         container["image"]
             .as_str()
@@ -119,7 +119,7 @@ fn csi_controller_shares_only_the_pod_socket_with_session_manager() {
     );
     assert_eq!(container["args"][0], format!("--endpoint={endpoint}"));
     assert_eq!(container["securityContext"]["privileged"], true);
-    let socket = json!({"name":"csi-socket","mountPath":"/csi"});
+    let socket = json!({"name":"volume-socket","mountPath":"/volume-driver"});
     assert_eq!(container["volumeMounts"][0], socket);
     assert!(
         pod["containers"][0]["volumeMounts"]
@@ -131,15 +131,16 @@ fn csi_controller_shares_only_the_pod_socket_with_session_manager() {
         pod["volumes"]
             .as_array()
             .unwrap()
-            .contains(&json!({"name":"csi-socket","emptyDir":{}}))
+            .contains(&json!({"name":"volume-socket","emptyDir":{}}))
     );
     assert!(pod.get("hostNetwork").is_none());
-    assert!(
-        !objects
-            .iter()
-            .any(|o| o["kind"] == "Service"
-                && o["metadata"]["name"].as_str().unwrap().contains("csi"))
-    );
+    assert!(!objects.iter().any(|o| {
+        o["kind"] == "Service"
+            && o["metadata"]["name"]
+                .as_str()
+                .unwrap()
+                .contains("volume-controller")
+    }));
     spec.volumes.as_mut().unwrap().image = "--privileged".into();
     assert!(resources::validate_flame("flame", &spec).is_err());
 }

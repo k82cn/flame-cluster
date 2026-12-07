@@ -13,10 +13,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-mod csi_node;
 pub mod host;
 mod pci;
 pub mod usage;
+mod volume_node;
 
 pub const FEM: &str = "flame-executor-manager.service";
 pub const FOC: &str = "flame-object-cache.service";
@@ -101,7 +101,7 @@ impl Settings {
         self.systemd_dir.join(format!("{unit}.d/flmlet.conf"))
     }
     fn managed_unit_path(&self, unit: &str) -> PathBuf {
-        if unit == csi_node::SERVICE {
+        if unit == volume_node::SERVICE {
             self.unit_path(unit)
         } else {
             self.drop_in_path(unit)
@@ -251,14 +251,14 @@ pub fn desired(
     });
     let mut units = BTreeMap::new();
     if let Some(volumes) = &cluster.spec.volumes {
-        let endpoints = json!({(flame_api::CSI_NFS_ALIAS): format!("unix://{}", csi_node::SOCKET)});
+        let endpoints = json!({(volumes.driver.name()): format!("unix://{}", volume_node::SOCKET)});
         configuration["cluster"]["executors"]["volumes"] = endpoints.clone();
         if spec.manage_object_cache {
             configuration["cache"]["volumes"] = endpoints;
         }
         units.insert(
-            csi_node::SERVICE.into(),
-            csi_node::unit(settings, &volumes.image)?,
+            volume_node::SERVICE.into(),
+            volume_node::unit(settings, &volumes.image)?,
         );
     }
     let configuration = serde_yaml::to_string(&configuration)?;
@@ -305,11 +305,13 @@ pub fn desired(
         if cluster.spec.volumes.is_some() && (unit == FEM || spec.manage_object_cache) {
             volume_dependency = format!(
                 "[Unit]\nWants={}\nAfter={}\n",
-                csi_node::SERVICE,
-                csi_node::SERVICE
+                volume_node::SERVICE,
+                volume_node::SERVICE
             );
-            volume_environment =
-                format!("Environment=FLAME_VOLUME_ROOT={}\n", csi_node::VOLUME_ROOT);
+            volume_environment = format!(
+                "Environment=FLAME_VOLUME_ROOT={}\n",
+                volume_node::VOLUME_ROOT
+            );
         }
         let contents = format!(
             "{}{volume_dependency}[Service]\n{volume_environment}EnvironmentFile={}\nWorkingDirectory={}\nExecStart=\nExecStart={} --config {}\nStandardOutput=append:{}\nStandardError=append:{}\n",
@@ -412,7 +414,7 @@ fn owns_unit(host: &mut impl Host, settings: &Settings, unit: &str) -> Result<bo
     Ok(host
         .read(&settings.managed_unit_path(unit))?
         .is_some_and(|bytes| settings.owns(&bytes))
-        || (unit != csi_node::SERVICE
+        || (unit != volume_node::SERVICE
             && host
                 .read(&settings.unit_path(unit))?
                 .is_some_and(|bytes| settings.owns(&bytes))))
@@ -436,7 +438,7 @@ pub fn stop_owned(host: &mut impl Host, settings: &Settings) -> Result<bool> {
     settings.validate()?;
     let mut changed = false;
     let mut owned = false;
-    for unit in [FEM, FOC, csi_node::SERVICE] {
+    for unit in [FEM, FOC, volume_node::SERVICE] {
         if owns_unit(host, settings, unit)? {
             owned = true;
             changed |= stop_service(host, unit)?;
@@ -757,10 +759,10 @@ fn validate_host(
     worker: &FlameWorker,
     desired: &Desired,
 ) -> Result<Option<String>> {
-    if desired.units.contains_key(csi_node::SERVICE) {
-        for tool in csi_node::HOST_TOOLS {
+    if desired.units.contains_key(volume_node::SERVICE) {
+        for tool in volume_node::HOST_TOOLS {
             if !host.executable(Path::new(tool)) {
-                return Err(Error::Invalid(format!("CSI node requires {tool}")));
+                return Err(Error::Invalid(format!("Volume node requires {tool}")));
             }
         }
     }
@@ -788,7 +790,7 @@ fn validate_host(
                 )));
             }
         }
-        if unit == csi_node::SERVICE {
+        if unit == volume_node::SERVICE {
             if host
                 .read(&settings.unit_path(unit))?
                 .is_some_and(|bytes| !settings.owns(&bytes))
@@ -977,14 +979,14 @@ fn apply_configuration(
         )?)
     );
     let applied = settings.conf("flmlet-applied-hash");
-    let csi_requested = desired.units.contains_key(csi_node::SERVICE);
+    let volume_node_requested = desired.units.contains_key(volume_node::SERVICE);
     let mut changed = host.read(&applied)?.as_deref() != Some(hash.as_bytes());
     changed |= write_desired(host, settings, desired, installed)?;
     disable_unrequested_cache(host, settings, worker)?;
     if changed {
         systemctl(host, &["daemon-reload"])?;
         for unit in [
-            csi_requested.then_some(csi_node::SERVICE),
+            volume_node_requested.then_some(volume_node::SERVICE),
             worker.spec.manage_object_cache.then_some(FOC),
             Some(FEM),
         ]
@@ -995,8 +997,8 @@ fn apply_configuration(
             systemctl(host, &["restart", unit])?;
         }
     }
-    if !csi_requested && owns_unit(host, settings, csi_node::SERVICE)? {
-        changed |= stop_service(host, csi_node::SERVICE)?;
+    if !volume_node_requested && owns_unit(host, settings, volume_node::SERVICE)? {
+        changed |= stop_service(host, volume_node::SERVICE)?;
     }
     if changed {
         host.write_atomic(&applied, hash.as_bytes(), 0o600)?;
@@ -1116,8 +1118,8 @@ pub fn reconcile(host: &mut impl Host, settings: &Settings, input: Input<'_>) ->
         version.as_deref(),
         installed,
     )?;
-    let csi = if desired.units.contains_key(csi_node::SERVICE) {
-        Some(ensure_active(host, csi_node::SERVICE)?)
+    let volume_node = if desired.units.contains_key(volume_node::SERVICE) {
+        Some(ensure_active(host, volume_node::SERVICE)?)
     } else {
         None
     };
@@ -1136,7 +1138,7 @@ pub fn reconcile(host: &mut impl Host, settings: &Settings, input: Input<'_>) ->
     );
     let cache_ready = host.tcp_ready(address);
     let services_active = fem.active_state == "active"
-        && csi
+        && volume_node
             .as_ref()
             .is_none_or(|status| status.active_state == "active")
         && object_cache

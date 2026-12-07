@@ -131,7 +131,7 @@ jobs:
           kubectl -n flame-system logs deployment/cluster --tail=100 || true
           kubectl -n flame-1 logs deployment/flame-1-session-manager --all-containers --tail=100 || true
           kubectl -n flame-1 get flameworker flame-ci-worker -o yaml || true
-          docker exec flame-ci-worker journalctl -u flmlet -u flame-executor-manager -u flame-object-cache -u flame-csi-node -u docker --no-pager -n 150 || true
+          docker exec flame-ci-worker journalctl -u flmlet -u flame-executor-manager -u flame-object-cache -u flame-volume-node -u docker --no-pager -n 150 || true
           sudo journalctl -u nfs-kernel-server --no-pager -n 100 || true
           cat "$RUNNER_TEMP/flame-ci/flmping.log" "$RUNNER_TEMP/flame-ci/executor-probe.log" 2>/dev/null || true
           kubectl -n envoy-gateway-system logs deployment/envoy-gateway --tail=100 || true

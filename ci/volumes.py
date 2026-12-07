@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise Flame Cluster's live CSI Controller, worker publication and console."""
+"""Exercise Flame Cluster's live volume controller, worker mount and console."""
 
 import argparse
 from contextlib import ExitStack
@@ -20,7 +20,7 @@ from flamepy.core.types import FlameClientTls
 SERVICE_PATH = "/tmp/flame-ci-volumes.py"
 MOUNT_PATH = "/mnt/flame-ci-volumes"
 MARKER_FILE = "worker-marker"
-NFS_DRIVER = "nfs.csi.k8s.io"
+NFS_DRIVER = "nfs"
 
 
 class VolumeService(flamepy.FlameService):
@@ -73,7 +73,7 @@ def ready_volume(client, name):
 def cleanup_session(client, session, app):
     client.close_session(session.id)
     wait_for(
-        "FEM to release the CSI publication",
+        "FEM to release the volume mount",
         lambda: not any(
             row.status.volumes
             for row in client.list_executors(flamepy.ExecutorFilter(application=app))
@@ -85,10 +85,10 @@ def cleanup_session(client, session, app):
 def cleanup_volume(client, name, export):
     client.delete_volume(name)
     wait_for(
-        "CSI Controller to delete the volume",
+        "the volume controller to delete the volume",
         lambda: not client.list_volumes(flamepy.VolumeFilter(names=[name])),
     )
-    assert not export.exists(), f"CSI Controller left data in {export}"
+    assert not export.exists(), f"Volume controller left data in {export}"
 
 
 def console_page(base, connection):
@@ -132,7 +132,7 @@ def exercise(args):
             created = client.create_volume(
                 flamepy.VolumeAttributes(
                     name=name,
-                    driver="nfs",
+                    driver=NFS_DRIVER,
                     parameters={
                         "server": args.nfs_server,
                         "share": args.nfs_share,
@@ -144,8 +144,8 @@ def exercise(args):
             export = args.export_dir / str(uuid.UUID(created.id))
             resources.callback(cleanup_volume, client, name, export)
             volume = wait_for("the NFS volume to become Ready", lambda: ready_volume(client, name))
-            assert volume.id == created.id and volume.driver_name == NFS_DRIVER, volume
-            assert export.is_dir(), f"CSI Controller did not provision {export}"
+            assert volume.id == created.id and volume.driver_name, volume
+            assert export.is_dir(), f"Volume controller did not provision {export}"
 
             client.register_application(
                 name,
@@ -180,7 +180,7 @@ def exercise(args):
             ]
             (row,) = matches
             assert row["id"] == volume.id and row["state"] == "Ready", row
-            assert row["driver"] == "nfs" and row["csiDriver"] == NFS_DRIVER, row
+            assert row["driver"] == NFS_DRIVER and row["driverName"] == volume.driver_name, row
             assert row["readOnly"] is False, row
             assert all(row["name"] != name for row in console_page(args.console, "flame-2")["items"])
             check_browser(
@@ -202,7 +202,7 @@ def exercise(args):
             indent=2,
         ) + "\n"
     )
-    print(f"Verified NFS CSI lifecycle, worker I/O, and console isolation for {name}.")
+    print(f"Verified NFS volume lifecycle, worker I/O, and console isolation for {name}.")
 
 
 def main():

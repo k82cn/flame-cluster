@@ -15,14 +15,17 @@ test('live Volumes page shows the provisioned NFS volume in its cluster', async 
 
   const first = loadVolumes('flame-1');
   await page.getByRole('link', { name: 'Volumes', exact: true }).click();
-  expect((await first).ok()).toBe(true);
+  const response = await first;
+  expect(response.ok()).toBe(true);
+  const provisioned = (await response.json()).items.find(item => item.name === volumeName);
+  expect(provisioned?.driverName).toBeTruthy();
   await expect(page.getByRole('heading', { name: 'Volumes', exact: true, level: 1 })).toBeVisible();
   const volume = page.getByRole('button', { name: volumeName, exact: true });
   const row = page.getByRole('row').filter({ has: volume });
   await expect(row.getByRole('cell', { name: 'Ready', exact: true })).toBeVisible();
   await expect(row.getByRole('cell', { name: 'nfs', exact: true })).toBeVisible();
   await volume.click();
-  await expect(page.getByRole('dialog')).toContainText('nfs.csi.k8s.io');
+  await expect(page.getByRole('dialog')).toContainText(provisioned.driverName);
   await page.getByRole('button', { name: 'Close details' }).click();
 
   const second = loadVolumes('flame-2');

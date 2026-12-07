@@ -2,8 +2,8 @@ use crate::{Error, api::*};
 use serde_json::{Value, json};
 use std::net::Ipv4Addr;
 
-const CSI_SOCKET_DIR: &str = "/csi";
-const CSI_CONTROLLER_ENDPOINT: &str = "unix:///csi/csi.sock";
+const VOLUME_SOCKET_DIR: &str = "/volume-driver";
+const VOLUME_CONTROLLER_ENDPOINT: &str = "unix:///volume-driver/controller.sock";
 
 pub fn frontend_port(spec: &FlameClusterSpec) -> Result<u16, Error> {
     if !spec.endpoint.is_empty() {
@@ -49,7 +49,7 @@ pub fn validate_flame(name: &str, spec: &FlameClusterSpec) -> Result<(), Error> 
     validate_version(&spec.version)?;
     validate_cache_endpoints(&spec.cache_endpoints)?;
     if let Some(volumes) = &spec.volumes {
-        flame_api::validation::csi_image(&volumes.image)
+        flame_api::validation::volume_image(&volumes.image)
             .map_err(|error| Error::Invalid(error.to_string()))?;
     }
     let gateway = &spec.gateway;
@@ -142,8 +142,8 @@ pub fn flame_resources(
             "executors":{"shims":["host","cri"]},"limits":{"node":{"max_executors":10}}},
         "cache":{"endpoint":format!("grpc://{name}-cache-bootstrap:9090")}
     });
-    if spec.volumes.is_some() {
-        config["cluster"]["volumes"] = json!({CSI_NFS_ALIAS: CSI_CONTROLLER_ENDPOINT});
+    if let Some(volumes) = &spec.volumes {
+        config["cluster"]["volumes"] = json!({(volumes.driver.name()): VOLUME_CONTROLLER_ENDPOINT});
     }
     let config = serde_yaml::to_string(&config)?;
     let mut output = Vec::new();
@@ -189,7 +189,7 @@ pub fn flame_resources(
         }),
     );
     if let Some(volumes) = &spec.volumes {
-        add_csi_controller(&mut deployment["spec"]["template"]["spec"], volumes);
+        add_volume_controller(&mut deployment["spec"]["template"]["spec"], volumes);
     }
     output.push(deployment);
     let mut server_certificate = object(
@@ -310,8 +310,8 @@ pub fn flame_resources(
     Ok(output)
 }
 
-fn add_csi_controller(pod: &mut Value, volumes: &VolumesConfig) {
-    let socket_mount = json!({"name":"csi-socket","mountPath":CSI_SOCKET_DIR});
+fn add_volume_controller(pod: &mut Value, volumes: &VolumesConfig) {
+    let socket_mount = json!({"name":"volume-socket","mountPath":VOLUME_SOCKET_DIR});
     pod["containers"][0]["volumeMounts"]
         .as_array_mut()
         .expect("session-manager volume mounts")
@@ -320,8 +320,8 @@ fn add_csi_controller(pod: &mut Value, volumes: &VolumesConfig) {
         .as_array_mut()
         .expect("session-manager pod volumes")
         .extend([
-            json!({"name":"csi-socket","emptyDir":{}}),
-            json!({"name":"csi-mounts","emptyDir":{}}),
+            json!({"name":"volume-socket","emptyDir":{}}),
+            json!({"name":"volume-mounts","emptyDir":{}}),
         ]);
     // The controller temporarily mounts NFS shares to create and remove volume directories.
     // Its Unix socket and working directory are private to the pod.
@@ -329,15 +329,15 @@ fn add_csi_controller(pod: &mut Value, volumes: &VolumesConfig) {
         .as_array_mut()
         .expect("session-manager pod containers")
         .push(json!({
-            "name":"csi-controller",
+            "name":"volume-controller",
             "image":volumes.image,
             "imagePullPolicy":"Always",
-            "args":[format!("--endpoint={CSI_CONTROLLER_ENDPOINT}"),"--nodeid=$(NODE_NAME)","--working-mount-dir=/mounts","--default-ondelete-policy=delete"],
+            "args":[format!("--endpoint={VOLUME_CONTROLLER_ENDPOINT}"),"--nodeid=$(NODE_NAME)","--working-mount-dir=/mounts","--default-ondelete-policy=delete"],
             "env":[{"name":"NODE_NAME","valueFrom":{"fieldRef":{"fieldPath":"spec.nodeName"}}}],
             "securityContext":{"privileged":true},
             "resources":{"requests":{"cpu":"10m","memory":"20Mi"},"limits":{"memory":"200Mi"}},
-            "readinessProbe":{"exec":{"command":["/bin/sh","-c","test -S /csi/csi.sock"]},"periodSeconds":5},
-            "volumeMounts":[socket_mount,{"name":"csi-mounts","mountPath":"/mounts"}]
+            "readinessProbe":{"exec":{"command":["/bin/sh","-c","test -S /volume-driver/controller.sock"]},"periodSeconds":5},
+            "volumeMounts":[socket_mount,{"name":"volume-mounts","mountPath":"/mounts"}]
         }));
 }
 

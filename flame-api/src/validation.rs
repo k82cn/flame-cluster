@@ -32,7 +32,7 @@ pub fn cache_endpoint(endpoint: &CacheEndpoint) -> Result<(), ValidationError> {
 }
 
 /// Reject image values that could be interpreted as options or systemd substitutions.
-pub fn csi_image(value: &str) -> Result<(), ValidationError> {
+pub fn volume_image(value: &str) -> Result<(), ValidationError> {
     let image_start = value
         .as_bytes()
         .first()

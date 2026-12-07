@@ -35,7 +35,7 @@ uses the separate paginated task list.
 
 Volumes lists Flame-managed storage for the selected cluster, with the
 lifecycle state, driver, reported capacity, and access mode. Volume details
-include the CSI driver when applicable and the requested capacity when set.
+include the driver name when applicable and the requested capacity when set.
 
 Settings separates full session-manager configuration, the client download,
 and node enrollment into three cards. The configuration card displays

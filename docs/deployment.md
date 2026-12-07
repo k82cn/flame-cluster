@@ -101,28 +101,36 @@ its TLS settings. The management service still runs. Optional standalone join
 files come from `cluster.join.secretName`; this mode does not need Kubernetes
 Secret access.
 
-## CSI volumes
+## Volumes
 
-Enable the NFS CSI driver for a managed Flame by adding `volumes: {}` to its entry
-in the complete `flames` list. The operator runs the CSI Controller alongside
-Session Manager and configures the `nfs` driver over a private Unix socket. Each
-flmlet runs the matching CSI Node driver on its host. Set `volumes.image` to use a
-different compatible build of the NFS driver for both components.
+Enable volumes for a managed Flame by adding a `volumes` section to its entry
+in the complete `flames` list.
+
+```yaml
+volumes:
+  driver: nfs
+  # image: registry.k8s.io/sig-storage/nfsplugin:v4.11.0
+```
+
+The operator runs the volume controller alongside Session Manager and configures
+the driver over a private Unix socket. Flmlet runs the matching driver on each
+worker. Both components use the pinned default image unless `volumes.image` is
+set. NFS is the supported driver.
 
 Use a volume-capable Flame session-manager image and worker release, such as
 the upstream `latest` build containing commit `6f72808e`. On an existing
 installation, change `rolloutRevision` to pick up the new session-manager image.
 Update native worker packages installed before volume support before enabling
-CSI. Flmlet keeps an already installed package when the selected version is
+volumes. Flmlet keeps an already installed package when the selected version is
 `latest`.
 
-The Kubernetes namespace must admit the privileged CSI Controller container.
+The Kubernetes namespace must admit the privileged volume controller container.
 Workers need rootful Docker and Linux NFS client support. The Controller pod
 and all participating workers must reach an existing writable NFS export.
 When creating a Flame volume, select driver `nfs` and supply the export's
 `server` and `share` parameters. The Volumes page shows the selected Flame's
 inventory and lifecycle state. Drain sessions and finish volume cleanup before
-turning CSI off or changing the driver image.
+turning volumes off or changing the driver image.
 
 ## Per-namespace resources and credentials
 

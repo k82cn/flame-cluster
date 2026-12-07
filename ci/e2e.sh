@@ -25,7 +25,7 @@ flames:
   - name: flame
     storageClass: standard
     endpoint: $node_ip:30080
-    volumes: {}
+    volumes: {driver: nfs}
   - name: flame
     storageClass: standard
     endpointHost: $node_ip
@@ -49,7 +49,7 @@ kubectl -n flame-2 wait flamecluster/flame-2 --for=condition=Ready --timeout=10m
 for index in 1 2; do
   kubectl -n "flame-$index" get deployment "flame-$index-session-manager" -o json \
     | jq -e --argjson index "$index" '
-        any(.spec.template.spec.containers[]; .name=="csi-controller") == ($index==1)' >/dev/null
+        any(.spec.template.spec.containers[]; .name=="volume-controller") == ($index==1)' >/dev/null
 done
 # Envoy exposes matching listener/Service/NodePorts on every routable node.
 envoy_selector='gateway.envoyproxy.io/owning-gateway-name=flame-1-gateway,gateway.envoyproxy.io/owning-gateway-namespace=flame-1'

@@ -90,9 +90,9 @@ section shows current cluster CPU, memory, and GPU usage. Navigation is
 Dashboard → Nodes → Executors → Applications → Sessions → Volumes → Settings, with Compact
 density throughout.
 
-Enable NFS CSI for a Flame with `flames[].volumes: {}`. Helm configures the
+Enable NFS volumes for a Flame with `flames[].volumes.driver: nfs`. Helm configures the
 Controller alongside Session Manager, and flmlet runs the matching Node driver
-on enrolled Linux workers with Docker. See [CSI volume setup](docs/deployment.md#csi-volumes)
+on enrolled Linux workers with Docker. See [Volume setup](docs/deployment.md#volumes)
 for runtime and NFS export requirements.
 
 The generated `flame.yaml` client credential lasts one year, with renewal 30 days

@@ -456,7 +456,7 @@ function openDetails(row) {
   } else if (state.view === 'executors') {
     detail += properties([['Node', row.spec?.node], ['Application', row.spec?.application], ['Session', row.status?.session_id], ['Runtime', shim(row.spec?.shim)], ['CPU request', n(row.spec?.resreq?.cpu)], ['Memory request', bytes(row.spec?.resreq?.memory)], ['GPU request', n(row.spec?.resreq?.gpu)]]);
   } else if (state.view === 'volumes') {
-    detail += properties([['ID', row.id], ['Driver', row.driver], ['CSI driver', row.csiDriver], ['Capacity', volumeCapacity(row.capacity)], ['Requested capacity', volumeCapacity(row.requestedCapacity)], ['Access', volumeAccess(row)]]);
+    detail += properties([['ID', row.id], ['Driver', row.driver], ['Driver name', row.driverName], ['Capacity', volumeCapacity(row.capacity)], ['Requested capacity', volumeCapacity(row.requestedCapacity)], ['Access', volumeAccess(row)]]);
   } else {
     detail = `<p id="session-note" role="status" hidden></p><div id="session-summary"></div><div class="drawer-section"><h3>Tasks</h3><button class="button small" id="refresh-session">Refresh details</button></div><p id="tasks-note" role="status" hidden></p><div id="tasks"></div><section aria-label="Session events"><div class="drawer-section"><h3>Events</h3></div><div id="events"></div></section>`;
   }

@@ -7,7 +7,7 @@ const inventory = {
   sessions:[{metadata:{id:'session-42'},spec:{application:'flmping',priority:1},status:{state:0,running:2,pending:3,succeed:16,failed:0,creation_time:1794614400000}}],
   executors:[{metadata:{id:'executor-01'},spec:{node:'flm-worker-01',application:'flmping',shim:3,resreq:{cpu:2,memory:1024**3}},status:{state:4,session_id:'session-42'}}],
   volumes:[
-    {id:'volume-1',name:'training-data',driver:'nfs',csiDriver:'nfs.csi.k8s.io',state:'Ready',capacity:2*1024**3,requestedCapacity:1024**3,readOnly:true},
+    {id:'volume-1',name:'training-data',driver:'nfs',driverName:'nfs-plugin',state:'Ready',capacity:2*1024**3,requestedCapacity:1024**3,readOnly:true},
     ...Array.from({length:12},(_,index)=>({id:`sample-${index}`,name:`sample-${index}`,driver:'none',state:'Provisioning',capacity:null,readOnly:false})),
   ],
 };
@@ -353,7 +353,7 @@ test('Volumes shows the selected Flame inventory and paginates its records',asyn
   const volume = page.getByRole('button',{name:'training-data',exact:true});
   await expect(page.getByRole('row').filter({has:volume}).getByRole('cell')).toHaveText(['training-data','Ready','nfs','2 GiB','Read-only']);
   await volume.click();
-  await expect(page.getByRole('dialog',{name:'training-data'}).locator('dd')).toHaveText(['volume-1','nfs','nfs.csi.k8s.io','2 GiB','1 GiB','Read-only']);
+  await expect(page.getByRole('dialog',{name:'training-data'}).locator('dd')).toHaveText(['volume-1','nfs','nfs-plugin','2 GiB','1 GiB','Read-only']);
   await page.getByRole('button',{name:'Close details'}).click();
   await page.getByRole('button',{name:'Next →',exact:true}).click();
   const pending = page.getByRole('row').filter({has:page.getByRole('button',{name:'sample-11',exact:true})});

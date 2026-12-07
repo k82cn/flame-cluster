@@ -31,17 +31,17 @@ if "${kube[@]}" get flameworker "$worker" >/dev/null 2>&1; then
 fi
 worker_startup_diagnostics() {
   worker_exec systemctl show flmlet.service flame-executor-manager.service flame-object-cache.service \
-    flame-csi-node.service docker.service \
+    flame-volume-node.service docker.service \
     --property=Id,LoadState,ActiveState,SubState,Result,ExecMainStatus >&2 || true
   worker_exec journalctl --no-pager -n 100 -u flmlet.service \
-    -u flame-executor-manager.service -u flame-object-cache.service -u flame-csi-node.service -u docker.service >&2 || true
+    -u flame-executor-manager.service -u flame-object-cache.service -u flame-volume-node.service -u docker.service >&2 || true
 }
 # Run a separate rootful daemon inside the worker's namespaces. It uses host
-# networking for the CSI container and shares the worker's actual mount paths.
-csi_image="$("${kube[@]}" get flamecluster "$flame_name" -o json | jq -er '.spec.volumes.image')"
+# networking for the volume driver and shares the worker's actual mount paths.
+volume_image="$("${kube[@]}" get flamecluster "$flame_name" -o json | jq -er '.spec.volumes.image')"
 if ! worker_exec systemctl start docker.service \
-  || ! timeout 120 docker exec "$worker" /usr/bin/docker pull "$csi_image" > "$runtime/csi-node-image.log" 2>&1; then
-  cat "$runtime/csi-node-image.log" >&2 || true
+  || ! timeout 120 docker exec "$worker" /usr/bin/docker pull "$volume_image" > "$runtime/volume-node-image.log" 2>&1; then
+  cat "$runtime/volume-node-image.log" >&2 || true
   worker_startup_diagnostics
   exit 1
 fi
@@ -54,8 +54,8 @@ if ! wait_worker_ready "$runtime/flmlet-worker-ready.json"; then
   worker_startup_diagnostics
   exit 1
 fi
-worker_exec systemctl is-active --quiet flame-csi-node.service
-worker_exec test -S /run/flame-csi-node/csi.sock
+worker_exec systemctl is-active --quiet flame-volume-node.service
+worker_exec test -S /run/flame-volume-node/node.sock
 # Let the controller publish the host's cache only after its live status is Ready.
 for attempt in {1..60}; do
   if "${kube[@]}" get endpointslices -o json \

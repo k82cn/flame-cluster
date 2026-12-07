@@ -311,7 +311,7 @@ result={'coverage':'functional','readyWorkers':nodes['total'],'completedTasks':l
     '- Native FLM frontend/backend verified server certificates without client certificates and rejected plaintext gRPC.\n'+
     '- Gateway mTLS accepted the generated identity and rejected a CA-only client.\n- Two task pages contain four unique successful records.\n- Four HTTP session actions and three live browser tests passed.\n'+
     f"- Flame App SDK: {flamepy['testsRun']} real tests; chained result {flamepy['chainedResult']}, counter {flamepy['counter']['result']['total']}.\n"+
-    '- The CSI controller provisioned an NFS volume, a worker workload wrote to its mount, and the live console listed it only for the selected Flame.\n'+
+    '- The volume controller provisioned an NFS volume, a worker workload wrote to its mount, and the live console listed it only for the selected Flame.\n'+
     '- Unreachable upstream returned 502; Helm upgrade retained the four successful tasks.\n'+
     '- setup.sh joined a systemd host without a pre-existing Worker CR and generated FEM configuration.\n'+
     '- Bootstrap rotation preserved worker processes and credentials; the retired token could not enroll another worker.\n'+

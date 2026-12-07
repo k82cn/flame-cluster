@@ -4,17 +4,17 @@ set -euo pipefail
 source "$(dirname "$0")/worker-helpers.sh"
 runtime="${1:?test result directory required}"
 wait_stopped() {
-  local fem cache csi
+  local fem cache volume_node
   for attempt in {1..60}; do
     fem="$(worker_exec systemctl show flame-executor-manager.service --property=MainPID --value)" || return 1
     cache="$(worker_exec systemctl show flame-object-cache.service --property=MainPID --value)" || return 1
-    csi="$(worker_exec systemctl show flame-csi-node.service --property=MainPID --value)" || return 1
-    if [[ "$fem" == 0 && "$cache" == 0 && "$csi" == 0 ]] \
-      && ! worker_exec systemctl is-enabled --quiet flame-csi-node.service \
+    volume_node="$(worker_exec systemctl show flame-volume-node.service --property=MainPID --value)" || return 1
+    if [[ "$fem" == 0 && "$cache" == 0 && "$volume_node" == 0 ]] \
+      && ! worker_exec systemctl is-enabled --quiet flame-volume-node.service \
       && worker_exec systemctl is-active --quiet flmlet.service; then return; fi
     sleep 1
   done
-  worker_exec systemctl status flame-executor-manager.service flame-object-cache.service flame-csi-node.service --no-pager >&2 || true
+  worker_exec systemctl status flame-executor-manager.service flame-object-cache.service flame-volume-node.service --no-pager >&2 || true
   return 1
 }
 wait_credentials_removed() {
@@ -114,8 +114,8 @@ join_worker "$runtime" rejoin
 wait_worker_ready "$runtime/flmlet-after-rejoin.json"
 worker_exec systemctl is-enabled --quiet flame-executor-manager.service
 worker_exec systemctl is-enabled --quiet flame-object-cache.service
-worker_exec systemctl is-enabled --quiet flame-csi-node.service
-worker_exec systemctl is-active --quiet flame-csi-node.service
+worker_exec systemctl is-enabled --quiet flame-volume-node.service
+worker_exec systemctl is-active --quiet flame-volume-node.service
 
 # Deletion revokes the scoped token and shuts down only this host's owned services.
 "${kube[@]}" delete flameworker "$worker" --wait=true

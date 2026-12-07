@@ -68,7 +68,7 @@ fn project(volume: rpc::Volume) -> Result<Value, ApiError> {
     };
     Ok(json!({
         "id":volume.id,"name":attributes.name,"state":state,"driver":attributes.driver,
-        "csiDriver":volume.driver_name,"capacity":volume.capacity_bytes,
+        "driverName":volume.driver_name,"capacity":volume.capacity_bytes,
         "requestedCapacity":attributes.capacity_bytes,"readOnly":attributes.read_only
     }))
 }

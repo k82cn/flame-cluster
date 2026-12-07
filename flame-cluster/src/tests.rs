@@ -253,7 +253,7 @@ impl frontend_server::Frontend for Flame {
                     read_only: true,
                 }),
                 state: VolumeState::Ready as i32,
-                driver_name: Some("nfs.csi.k8s.io".into()),
+                driver_name: Some("nfs-plugin".into()),
                 capacity_bytes: Some(4096),
             }],
             paging: Some(paging),
@@ -385,7 +385,7 @@ async fn volumes_use_one_native_page_on_the_selected_flame_and_expose_only_inven
         assert_eq!(
             body["items"],
             json!([{"id":format!("{id}-id"),"name":format!("{id}-volume"),
-                "state":"Ready","driver":"nfs","csiDriver":"nfs.csi.k8s.io",
+                "state":"Ready","driver":"nfs","driverName":"nfs-plugin",
                 "capacity":4096,"requestedCapacity":2048,"readOnly":true}])
         );
     }
