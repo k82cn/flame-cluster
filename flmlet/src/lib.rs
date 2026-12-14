@@ -981,6 +981,18 @@ fn apply_configuration(
     let applied = settings.conf("flmlet-applied-hash");
     let volume_node_requested = desired.units.contains_key(volume_node::SERVICE);
     let mut changed = host.read(&applied)?.as_deref() != Some(hash.as_bytes());
+    // Let the running volume node execute its original cleanup before replacing its unit.
+    if let Some(unit) = desired.units.get(volume_node::SERVICE)
+        && let Some(previous) = host.read(&settings.managed_unit_path(volume_node::SERVICE))?
+        && settings.owns(&previous)
+        && previous != unit.as_bytes()
+        && matches!(
+            service(host, volume_node::SERVICE).active_state.as_str(),
+            "active" | "activating" | "deactivating" | "reloading"
+        )
+    {
+        systemctl(host, &["stop", volume_node::SERVICE])?;
+    }
     changed |= write_desired(host, settings, desired, installed)?;
     disable_unrequested_cache(host, settings, worker)?;
     if changed {

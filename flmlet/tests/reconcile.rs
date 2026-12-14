@@ -332,11 +332,24 @@ fn volume_node_uses_a_private_socket_and_shared_host_publication_paths() {
             config["cache"]["volumes"]["nfs"],
             if manage_cache { endpoint } else { Value::Null }
         );
-        assert!(desired.units[VOLUME_NODE].contains(
-            "src=/var/lib/flame-volume-node,dst=/var/lib/flame-volume-node,bind-propagation=rshared"
+        let unit = &desired.units[VOLUME_NODE];
+        assert!(unit.contains("Requires=containerd.service"));
+        assert!(
+            unit.contains("--address /run/containerd/containerd.sock --namespace flame-volumes")
+        );
+        assert!(unit.contains("images pull --hosts-dir /etc/containerd/certs.d"));
+        assert!(unit.contains("run --rm --privileged --net-host --rootfs-propagation rshared"));
+        assert!(unit.contains(
+            "src=/var/lib/flame-volume-node,dst=/var/lib/flame-volume-node,options=rbind:rshared"
         ));
-        assert!(desired.units[VOLUME_NODE].contains("RuntimeDirectoryMode=0700"));
-        assert!(desired.units[VOLUME_NODE].contains(" --endpoint=unix:///volume-driver/node.sock"));
+        assert!(unit.contains("tasks rm --force flame-volume-node"));
+        assert!(unit.contains("containers rm flame-volume-node"));
+        assert!(unit.contains("RuntimeDirectoryMode=0700"));
+        assert!(
+            unit.contains(
+                "flame-volume-node /nfsplugin --endpoint=unix:///volume-driver/node.sock"
+            )
+        );
         assert!(desired.units[FEM].contains("After=flame-volume-node.service"));
         assert!(desired.units[FEM].contains("FLAME_VOLUME_ROOT=/var/lib/flame-volume-node"));
         assert_eq!(
@@ -385,21 +398,41 @@ fn volume_node_starts_before_consumers_recovers_and_stops_when_unrequested() {
 }
 
 #[test]
-fn volume_node_requires_docker_and_preserves_a_foreign_service() {
+fn volume_node_stops_with_its_previous_unit_before_replacement() {
     let mut host = FakeHost::healthy();
     let settings = settings();
     let worker = worker();
     let enabled = volume_cluster();
-    host.missing.insert("/usr/bin/docker".into());
+    assert!(run(&mut host, &settings, &worker, &enabled).unwrap().ready);
+    host.files
+        .get_mut(&settings.systemd_dir.join(VOLUME_NODE))
+        .unwrap()
+        .extend_from_slice(b"# previous volume node runtime\n");
+    host.calls.clear();
+
+    assert!(run(&mut host, &settings, &worker, &enabled).unwrap().ready);
+    let commands = host.mutations();
+    assert_eq!(commands[0], ["systemctl", "stop", VOLUME_NODE]);
+    assert_eq!(commands[1], ["systemctl", "daemon-reload"]);
+    assert!(host.active.contains(VOLUME_NODE));
+}
+
+#[test]
+fn volume_node_requires_ctr_and_preserves_a_foreign_service() {
+    let mut host = FakeHost::healthy();
+    let settings = settings();
+    let worker = worker();
+    let enabled = volume_cluster();
+    host.missing.insert("/usr/bin/ctr".into());
     assert!(
         run(&mut host, &settings, &worker, &enabled)
             .unwrap_err()
             .to_string()
-            .contains("Volume node requires /usr/bin/docker")
+            .contains("Volume node requires /usr/bin/ctr")
     );
     assert!(host.writes.is_empty() && host.mutations().is_empty());
 
-    host.missing.remove(Path::new("/usr/bin/docker"));
+    host.missing.remove(Path::new("/usr/bin/ctr"));
     host.files.insert(
         settings.systemd_dir.join(VOLUME_NODE),
         b"foreign service".to_vec(),

@@ -125,7 +125,9 @@ volumes. Flmlet keeps an already installed package when the selected version is
 `latest`.
 
 The Kubernetes namespace must admit the privileged volume controller container.
-Workers need rootful Docker and Linux NFS client support. The Controller pod
+Workers need the system containerd service, `ctr`, and Linux NFS client support. Flmlet
+uses the `flame-volumes` containerd namespace and honors registry configuration
+in `/etc/containerd/certs.d`. The volume controller pod
 and all participating workers must reach an existing writable NFS export.
 When creating a Flame volume, select driver `nfs` and supply the export's
 `server` and `share` parameters. The Volumes page shows the selected Flame's

@@ -129,14 +129,16 @@ applied configuration hash are reported on `FlameWorker.status`.
 ## Volumes
 
 Setting `FlameCluster.spec.volumes` enables `flame-volume-node.service` on each worker.
-Prepare workers with rootful Docker Engine at `/usr/bin/docker`, its system
-service and default local socket, Linux NFS client support, and network access to
-the configured NFS export and image registry. Use a Flame runtime with volume
-support. If a worker already has an older `latest` package installed, update
-that package before enabling volumes.
+Prepare workers with `containerd.service`, `/usr/bin/ctr`, the local
+`/run/containerd/containerd.sock` socket, and Linux NFS client support. The
+node needs network access to the configured NFS export. Flmlet reuses images
+from the `flame-volumes` containerd namespace and pulls missing images with
+registry configuration from `/etc/containerd/certs.d`. Use a Flame runtime
+with volume support. If a worker already has an older `latest` package
+installed, update that package before enabling volumes.
 
-The service runs the selected NFS image in a privileged container with host
-networking. FEM and the managed object cache use its private Unix socket at
+The service runs `/nfsplugin` from the selected NFS image in a privileged
+container with host networking. FEM and the managed object cache use its private Unix socket at
 `/run/flame-volume-node/node.sock`. The service creates a shared bind mount at
 `/var/lib/flame-volume-node` so NFS mounts appear at the same path for the plugin
 and Flame. Flame stores its publication journals under that directory.
