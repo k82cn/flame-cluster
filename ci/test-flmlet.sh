@@ -4,14 +4,17 @@ set -euo pipefail
 source "$(dirname "$0")/worker-helpers.sh"
 runtime="${1:?test result directory required}"
 wait_stopped() {
-  local fem cache volume_node
+  local fem cache volume_node volume_tasks
   for attempt in {1..60}; do
     fem="$(worker_exec systemctl show flame-executor-manager.service --property=MainPID --value)" || return 1
     cache="$(worker_exec systemctl show flame-object-cache.service --property=MainPID --value)" || return 1
     volume_node="$(worker_exec systemctl show flame-volume-node.service --property=MainPID --value)" || return 1
     if [[ "$fem" == 0 && "$cache" == 0 && "$volume_node" == 0 ]] \
       && ! worker_exec systemctl is-enabled --quiet flame-volume-node.service \
-      && worker_exec systemctl is-active --quiet flmlet.service; then return; fi
+      && worker_exec systemctl is-active --quiet flmlet.service; then
+      volume_tasks="$(worker_exec /usr/bin/ctr --namespace flame-volumes tasks ls -q)" || return 1
+      if ! grep -Fxq flame-volume-node <<< "$volume_tasks"; then return; fi
+    fi
     sleep 1
   done
   worker_exec systemctl status flame-executor-manager.service flame-object-cache.service flame-volume-node.service --no-pager >&2 || true

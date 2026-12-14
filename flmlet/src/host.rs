@@ -125,7 +125,17 @@ impl Host for LocalHost {
     }
     fn command(&mut self, program: &Path, args: &[String]) -> Result<CommandOutput> {
         let timeout = if program == Path::new("systemctl") {
-            Duration::from_secs(75)
+            if args
+                .first()
+                .is_some_and(|verb| matches!(verb.as_str(), "start" | "restart"))
+                && args
+                    .get(1)
+                    .is_some_and(|unit| unit == crate::volume_node::SERVICE)
+            {
+                Duration::from_secs(crate::volume_node::START_TIMEOUT_SECS + 75)
+            } else {
+                Duration::from_secs(75)
+            }
         } else if program == Path::new("/usr/bin/nvidia-smi") {
             Duration::from_secs(3)
         } else {
