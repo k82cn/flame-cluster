@@ -855,6 +855,50 @@ fn systemd_installation_needed(host: &mut impl Host, settings: &Settings) -> Res
     Ok(false)
 }
 
+fn installed_python_version(host: &mut impl Host, settings: &Settings) -> Result<Option<String>> {
+    if let Some(bytes) = host.read(&settings.conf("flmlet/installed-python-version"))? {
+        if let Some(version) = bytes.strip_prefix(settings.header().as_bytes()) {
+            let version = String::from_utf8_lossy(version);
+            let version = version.trim();
+            if version.strip_prefix("3.").is_some_and(|minor| {
+                !minor.is_empty() && minor.bytes().all(|byte| byte.is_ascii_digit())
+            }) {
+                return Ok(Some(version.into()));
+            }
+        }
+        if !settings.adopt_existing {
+            return Err(Error::Invalid(
+                "refusing a foreign or invalid installed Python version marker".into(),
+            ));
+        }
+    }
+    // Upgrade existing managed installations without reinstalling their runtime.
+    // Read the previous selection before write_desired replaces the environment.
+    Ok(host
+        .read(&settings.conf("flmlet.env"))?
+        .filter(|bytes| settings.owns(bytes))
+        .and_then(|bytes| {
+            String::from_utf8_lossy(&bytes).lines().find_map(|line| {
+                line.strip_prefix("FLAME_PYTHON_VERSION=\"")
+                    .and_then(|value| value.strip_suffix('"'))
+                    .map(String::from)
+            })
+        }))
+}
+
+fn record_python_version(
+    host: &mut impl Host,
+    settings: &Settings,
+    worker: &FlameWorker,
+) -> Result<()> {
+    let path = settings.conf("flmlet/installed-python-version");
+    let contents = settings.header() + &worker.spec.python_version + "\n";
+    if host.read(&path)?.as_deref() != Some(contents.as_bytes()) {
+        host.write_atomic(&path, contents.as_bytes(), 0o600)?;
+    }
+    Ok(())
+}
+
 fn bootstrap_needed(
     host: &mut impl Host,
     settings: &Settings,
@@ -862,8 +906,10 @@ fn bootstrap_needed(
     desired: &Desired,
     version: Option<&str>,
 ) -> Result<bool> {
+    let python = installed_python_version(host, settings)?;
     let needed = runtime_missing(host, settings, worker)
         || !version_matches(&desired.version, version)
+        || python.is_some_and(|python| python != worker.spec.python_version)
         || systemd_installation_needed(host, settings)?
         || matches!(
             bootstrap_phase(host, settings, worker, desired)?,
@@ -922,6 +968,7 @@ fn ensure_runtime(
                 "Flame installer did not provide the selected runtime and systemd units".into(),
             ));
         }
+        record_python_version(host, settings, worker)?;
         write_bootstrap_marker(host, settings, worker, desired, BootstrapPhase::Configuring)?;
         return Ok((installed, true));
     }
@@ -1012,6 +1059,9 @@ fn apply_configuration(
     if !volume_node_requested && owns_unit(host, settings, volume_node::SERVICE)? {
         changed |= stop_service(host, volume_node::SERVICE)?;
     }
+    // Legacy/adopted runtimes without a recorded selection acquire a baseline
+    // only after their requested configuration and service changes succeed.
+    record_python_version(host, settings, worker)?;
     if changed {
         host.write_atomic(&applied, hash.as_bytes(), 0o600)?;
     }

@@ -104,6 +104,13 @@ updates services only when configuration, selected binary version, or worker
 managed services every cycle. Other package configuration is retained. The
 cache uses the worker's LAN address and a conservative 64 MiB LRU pool.
 
+Changing `FlameWorker.spec.pythonVersion` reinstalls the selected runtime with
+that Python version before switching service configuration. Flmlet records the
+installed selection privately under `conf/flmlet/installed-python-version`.
+Existing managed installations migrate from their previous `flmlet.env`
+selection; adopted runtimes without a previous selection establish their baseline
+after successful configuration.
+
 FLM frontend and backend connections use HTTPS with endpoint-IP certificate
 verification. The operator publishes only its public control-plane CA in
 `FlameCluster.status.controlPlaneCa`; flmlet validates that certificate bundle and

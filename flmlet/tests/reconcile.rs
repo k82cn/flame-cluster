@@ -999,6 +999,88 @@ fn empty_runtime() -> FakeHost {
 }
 
 #[test]
+fn python_only_change_installs_before_configuration_and_is_idempotent() {
+    let mut host = FakeHost::healthy();
+    let mut worker = worker();
+    let cluster = cluster();
+    flmlet::configure(&mut host, &settings(), &worker, &cluster).unwrap();
+    assert!(host.bootstraps.is_empty());
+    host.events.clear();
+    worker.spec.python_version = "3.13".into();
+    flmlet::preflight(&mut host, &settings(), &worker, &cluster).unwrap();
+    assert!(host.events.is_empty());
+    flmlet::configure(&mut host, &settings(), &worker, &cluster).unwrap();
+    assert_eq!(host.bootstraps, [("v0.8.0".into(), "3.13".into(), true)]);
+    assert_eq!(host.events[1], "install");
+    assert!(
+        host.files[&settings()
+            .prefix
+            .join("conf/flmlet/installed-python-version")]
+            .ends_with(b"3.13\n")
+    );
+    assert!(!flmlet::configure(&mut host, &settings(), &worker, &cluster).unwrap());
+    assert_eq!(host.bootstraps.len(), 1);
+}
+
+#[test]
+fn legacy_environment_detects_python_changes_before_recording_a_baseline() {
+    for requested in ["3.12", "3.13"] {
+        let mut host = FakeHost::healthy();
+        let mut worker = worker();
+        let cluster = cluster();
+        let previous = desired(&settings(), &worker, &cluster).unwrap();
+        let environment = settings().prefix.join("conf/flmlet.env");
+        host.files.insert(
+            environment.clone(),
+            previous.files[&environment].as_bytes().into(),
+        );
+        worker.spec.python_version = requested.into();
+        flmlet::configure(&mut host, &settings(), &worker, &cluster).unwrap();
+        assert_eq!(host.bootstraps.len(), usize::from(requested == "3.13"));
+        assert!(!flmlet::configure(&mut host, &settings(), &worker, &cluster).unwrap());
+    }
+}
+
+#[test]
+fn failed_python_install_retries_without_recording_the_requested_selection() {
+    let mut host = FakeHost::healthy();
+    let mut worker = worker();
+    let cluster = cluster();
+    flmlet::configure(&mut host, &settings(), &worker, &cluster).unwrap();
+    let marker = settings()
+        .prefix
+        .join("conf/flmlet/installed-python-version");
+    let original = host.files[&marker].clone();
+    worker.spec.python_version = "3.13".into();
+    host.fail_bootstrap = true;
+    assert!(flmlet::configure(&mut host, &settings(), &worker, &cluster).is_err());
+    assert_eq!(host.files[&marker], original);
+    host.fail_bootstrap = false;
+    host.fail_restart = true;
+    assert!(flmlet::configure(&mut host, &settings(), &worker, &cluster).is_err());
+    assert!(host.files[&marker].ends_with(b"3.13\n"));
+    assert_eq!(host.bootstraps.len(), 2);
+    host.fail_restart = false;
+    flmlet::configure(&mut host, &settings(), &worker, &cluster).unwrap();
+    assert_eq!(host.bootstraps.len(), 2);
+    assert!(!flmlet::configure(&mut host, &settings(), &worker, &cluster).unwrap());
+}
+
+#[test]
+fn foreign_python_marker_is_refused_without_mutation() {
+    let mut host = FakeHost::healthy();
+    host.files.insert(
+        settings()
+            .prefix
+            .join("conf/flmlet/installed-python-version"),
+        b"3.13\n".to_vec(),
+    );
+    assert!(flmlet::configure(&mut host, &settings(), &worker(), &cluster()).is_err());
+    assert!(host.writes.is_empty() && host.bootstraps.is_empty());
+    assert!(host.mutations().is_empty());
+}
+
+#[test]
 fn first_join_installs_systemd_then_writes_configuration_and_restarts_once() {
     let mut host = empty_runtime();
     flmlet::preflight(&mut host, &settings(), &worker(), &cluster()).unwrap();

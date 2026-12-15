@@ -16,7 +16,7 @@ use k8s_openapi::api::{
 };
 use kube::{
     Api, Client, ResourceExt,
-    api::{ListParams, Patch, PatchParams},
+    api::{ListParams, Patch, PatchParams, PostParams},
     runtime::{Controller, controller::Action, watcher},
 };
 use serde_json::{Value, json};
@@ -53,15 +53,15 @@ async fn write_status(
     status: &OperatorStatus,
 ) -> Result<(), Error> {
     if cluster.status.as_ref() != Some(status) {
+        // Replace the complete status so omitted optional fields and removed map
+        // entries disappear. The observed resourceVersion rejects stale writes.
+        let mut updated = cluster.clone();
+        updated.status = Some(status.clone());
         Api::<FlameCluster>::namespaced(
             ctx.client.clone(),
             &cluster.namespace().expect("namespaced CR"),
         )
-        .patch_status(
-            &cluster.name_any(),
-            &PatchParams::default(),
-            &Patch::Merge(json!({"status":status})),
-        )
+        .replace_status(&cluster.name_any(), &PostParams::default(), &updated)
         .await?;
     }
     Ok(())
@@ -411,6 +411,130 @@ async fn main() -> Result<(), Error> {
             }
         });
     tokio::select! { _=controller=>Ok(()), result=flame_operator::join::serve(client)=>result }
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::*;
+    use http::{Request, Response};
+    use http_body_util::BodyExt;
+    use kube::client::Body;
+    use std::sync::Mutex;
+
+    #[tokio::test]
+    async fn readiness_loss_removes_stale_trust_credentials_and_endpoints() {
+        for reason in ["WaitingForControlPlane", "ReconcileFailed"] {
+            let mut cluster = FlameCluster::new(
+                "flame",
+                serde_json::from_value(json!({"gateway":{"hostname":"flame.test"}})).unwrap(),
+            );
+            cluster.metadata.namespace = Some("flame-system".into());
+            cluster.metadata.resource_version = Some("7".into());
+            let mut ready = cluster::status(
+                None,
+                1,
+                true,
+                "Reconciled",
+                "ready",
+                BTreeMap::from([("flameRelease".into(), "old".into())]),
+                BTreeMap::from([("frontend".into(), "192.168.1.2:30080".into())]),
+            );
+            ready.control_plane_ca = Some("old trust".into());
+            ready.client_secret = Some("flame-client".into());
+            cluster.status = Some(ready);
+            let desired = cluster::status(
+                cluster.status.as_ref(),
+                2,
+                false,
+                reason,
+                "waiting",
+                BTreeMap::new(),
+                BTreeMap::new(),
+            );
+            let persisted = Arc::new(Mutex::new(cluster.clone()));
+            let captured = persisted.clone();
+            let client = Client::new(
+                tower::service_fn(move |request: Request<Body>| {
+                    let captured = captured.clone();
+                    async move {
+                        // A PUT to /status replaces fields; the previous merge PATCH
+                        // left omitted trust fields and old endpoint keys in place.
+                        assert_eq!(request.method(), http::Method::PUT);
+                        assert_eq!(
+                            request.uri().path(),
+                            "/apis/flame.xflops.io/v1alpha1/namespaces/flame-system/flameclusters/flame/status"
+                        );
+                        let bytes = request.into_body().collect().await.unwrap().to_bytes();
+                        let updated: FlameCluster = serde_json::from_slice(&bytes).unwrap();
+                        let response = {
+                            let mut existing = captured.lock().unwrap();
+                            assert_eq!(updated.resource_version(), existing.resource_version());
+                            existing.status = updated.status;
+                            serde_json::to_vec(&*existing).unwrap()
+                        };
+                        Ok::<_, std::convert::Infallible>(Response::new(Body::from(response)))
+                    }
+                }),
+                "default",
+            );
+            let ctx = Context {
+                client,
+                service: bootstrap::Service {
+                    namespace: "operator".into(),
+                    name: "flame-operator".into(),
+                },
+            };
+            write_status(&cluster, &ctx, &desired).await.unwrap();
+            let observed = persisted.lock().unwrap().clone();
+            assert_eq!(observed.status.as_ref(), Some(&desired));
+            let status = observed.status.as_ref().unwrap();
+            assert!(status.control_plane_ca.is_none());
+            assert!(status.client_secret.is_none());
+            assert!(status.endpoints.is_empty());
+            assert!(status.resolved_versions.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn stale_status_update_returns_conflict_instead_of_overwriting_newer_state() {
+        let mut cluster = FlameCluster::new(
+            "flame",
+            serde_json::from_value(json!({"gateway":{"hostname":"flame.test"}})).unwrap(),
+        );
+        cluster.metadata.namespace = Some("flame-system".into());
+        cluster.metadata.resource_version = Some("7".into());
+        let client = Client::new(
+            tower::service_fn(|request: Request<Body>| async move {
+                assert_eq!(request.method(), http::Method::PUT);
+                let bytes = request.into_body().collect().await.unwrap().to_bytes();
+                let submitted: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(submitted["metadata"]["resourceVersion"], "7");
+                Ok::<_, std::convert::Infallible>(Response::builder().status(409).body(Body::from(
+                serde_json::to_vec(&json!({"apiVersion":"v1","kind":"Status","status":"Failure","reason":"Conflict","code":409,"message":"resourceVersion is stale"})).unwrap()
+            )).unwrap())
+            }),
+            "default",
+        );
+        let ctx = Context {
+            client,
+            service: bootstrap::Service {
+                namespace: "operator".into(),
+                name: "flame-operator".into(),
+            },
+        };
+        let desired = cluster::status(
+            None,
+            1,
+            false,
+            "WaitingForControlPlane",
+            "waiting",
+            BTreeMap::new(),
+            BTreeMap::new(),
+        );
+        assert!(
+            matches!(write_status(&cluster, &ctx, &desired).await, Err(Error::Kube(kube::Error::Api(error))) if error.code == 409)
+        );
+    }
 }
 
 #[cfg(test)]
